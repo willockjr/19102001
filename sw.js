@@ -1,5 +1,5 @@
 // Change VERSION à chaque mise à jour.
-const VERSION = 'c11';
+const VERSION = 'c12';
 const FILES = ['./', './index.html', './game.bin', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 const FRESH = ['./index.html', './game.bin'];
 
