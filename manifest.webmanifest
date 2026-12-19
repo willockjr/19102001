@@ -1,7 +1,7 @@
 {
   "name": "FUMA FOOTBALL",
   "short_name": "FUMA",
-  "description": "Jeu de football 3D en rendu manga.",
+  "description": "Jeu de football 3D en rendu toon.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
