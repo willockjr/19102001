@@ -1,5 +1,5 @@
 // Change VERSION à chaque mise à jour du jeu pour que les iPhone téléchargent la nouvelle version.
-const VERSION = 'fuma-toon-secure-5';
+const VERSION = 'fuma-toon-secure-6';
 const FILES = ['./', './index.html', './game.bin', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 
 self.addEventListener('install', event => {
