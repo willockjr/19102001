@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#070c13">
-<title>FUMA FOOTBALL</title>
+<title>Accès</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -37,21 +37,20 @@ button:disabled{opacity:.55}
 </head>
 <body>
 <main>
-  <div class="logo"><svg viewBox="0 0 45 32" aria-hidden="true"><path d="M1 30 10 2H44L41 10H17L16 14H35L32 22H13L10 30Z"/></svg>FUMA FOOTBALL</div>
   <form id="f" autocomplete="on">
-    <input class="hidden-user" type="text" name="username" autocomplete="username" value="fuma" tabindex="-1" aria-hidden="true">
+    <input class="hidden-user" type="text" name="username" autocomplete="username" value="user" tabindex="-1" aria-hidden="true">
     <label class="field">Mot de passe
       <input id="pw" type="password" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
     </label>
     <label class="remember"><input id="remember" type="checkbox" checked>Se souvenir sur cet appareil</label>
-    <button id="go" type="submit">Jouer</button>
+    <button id="go" type="submit">Entrer</button>
   </form>
   <div class="bar" aria-hidden="true"><i id="bar"></i></div>
-  <div id="msg" role="status" aria-live="polite">Téléchargement du jeu…</div>
+  <div id="msg" role="status" aria-live="polite">Chargement…</div>
 </main>
 <script>
 {
-  const KEY_STORE = 'fuma.key', ITER = 600000;
+  const KEY_STORE = 'k1', OLD_STORE = 'fuma.key', ITER = 600000;
   const $ = id => document.getElementById(id);
   const msg = (t, err = false) => { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; };
   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -74,14 +73,14 @@ button:disabled{opacity:.55}
       out.set(value, got);
       got += value.length;
       $('bar').style.width = (100 * got / total).toFixed(1) + '%';
-      if (!$('go').disabled) msg('Téléchargement du jeu… ' + (got / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' Mo');
+      if (!$('go').disabled) msg('Chargement… ' + (got / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' Mo');
     }
     return out.subarray(0, got);
   })();
-  download.then(() => { if (!$('go').disabled) msg('Prêt. Entrez le mot de passe.'); }, () => msg('Impossible de télécharger le jeu. Vérifiez la connexion.', true));
+  download.then(() => { if (!$('go').disabled) msg('Prêt. Entrez le mot de passe.'); }, () => msg('Connexion impossible. Vérifiez le réseau.', true));
 
   const parts = data => {
-    if (new TextDecoder().decode(data.subarray(0, 5)) !== 'FUMA1') throw new Error('format');
+    if (new TextDecoder().decode(data.subarray(0, 5)) !== 'ENC01') throw new Error('format');
     return { salt: data.slice(5, 21), iv: data.slice(21, 33), body: data.subarray(33) };
   };
 
@@ -103,7 +102,7 @@ button:disabled{opacity:.55}
 
   async function auto() {
     let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(KEY_STORE) || 'null'); } catch {}
+    try { saved = JSON.parse(localStorage.getItem(KEY_STORE) || localStorage.getItem(OLD_STORE) || 'null'); } catch {}
     if (!saved) return;
     $('go').disabled = true;
     msg('Ouverture…');
@@ -111,9 +110,11 @@ button:disabled{opacity:.55}
       const data = await download;
       if (b64(parts(data).salt) !== saved.salt) throw new Error('stale');
       const key = await crypto.subtle.importKey('raw', unb64(saved.key), 'AES-GCM', false, ['decrypt']);
-      await render(await decrypt(key, data));
+      const gz = await decrypt(key, data);
+      try { localStorage.setItem(KEY_STORE, JSON.stringify(saved)); localStorage.removeItem(OLD_STORE); } catch {}
+      await render(gz);
     } catch {
-      try { localStorage.removeItem(KEY_STORE); } catch {}
+      try { localStorage.removeItem(KEY_STORE); localStorage.removeItem(OLD_STORE); } catch {}
       $('go').disabled = false;
       msg('Entrez le mot de passe.');
     }
@@ -130,11 +131,11 @@ button:disabled{opacity:.55}
       const raw = await crypto.subtle.exportKey('raw', key);
       const gz = await decrypt(key, data);
       if ($('remember').checked) { try { localStorage.setItem(KEY_STORE, JSON.stringify({ salt: b64(salt), key: b64(raw) })); } catch {} }
-      msg('Lancement du jeu…');
+      msg('Ouverture…');
       await render(gz);
     } catch (err) {
       $('go').disabled = false;
-      msg(err && err.message && /HTTP|fetch|network/i.test(err.message) ? 'Impossible de télécharger le jeu.' : 'Mot de passe incorrect.', true);
+      msg(err && err.message && /HTTP|fetch|network/i.test(err.message) ? 'Connexion impossible.' : 'Mot de passe incorrect.', true);
       $('pw').select();
     }
   });
