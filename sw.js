@@ -1,9 +1,9 @@
 // Change VERSION à chaque mise à jour du jeu pour que les iPhone téléchargent la nouvelle version.
-const VERSION = 'fuma-manga-secure-2';
+const VERSION = 'fuma-manga-secure-3';
 const FILES = ['./', './index.html', './game.bin', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
