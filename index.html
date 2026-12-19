@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070c13">
+<title>FUMA FOOTBALL</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FUMA">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(circle at 30% 20%,#14304f,#070c13 65%);color:#f5f8ff;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Arial,sans-serif;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+main{width:min(100%,380px);display:grid;gap:18px;text-align:center}
+.logo{display:flex;align-items:center;justify-content:center;gap:12px;font:italic 800 30px/1 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:-.5px}
+.logo svg{width:48px;fill:#c0fa39}
+form{display:grid;gap:12px}
+label.field{display:grid;gap:6px;text-align:left;font-size:14px;color:#c7d3e6}
+input[type=password]{width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid #ffffff33;background:#0b1626;color:#fff;font-size:17px}
+input:focus-visible,button:focus-visible{outline:3px solid #c0fa39;outline-offset:2px}
+.remember{display:flex;align-items:center;gap:10px;justify-content:flex-start;font-size:15px;color:#c7d3e6;min-height:44px}
+.remember input{width:22px;height:22px;accent-color:#c0fa39}
+button{min-height:50px;border:0;border-radius:12px;background:#c0fa39;color:#06101c;font:800 18px -apple-system,BlinkMacSystemFont,Arial,sans-serif;cursor:pointer}
+button:disabled{opacity:.55}
+#msg{min-height:22px;font-size:15px;color:#c7d3e6}
+#msg.err{color:#ff8a8a}
+.bar{height:6px;border-radius:3px;background:#ffffff1f;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#c0fa39;transition:width .2s}
+.hidden-user{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="logo"><svg viewBox="0 0 45 32" aria-hidden="true"><path d="M1 30 10 2H44L41 10H17L16 14H35L32 22H13L10 30Z"/></svg>FUMA FOOTBALL</div>
+  <form id="f" autocomplete="on">
+    <input class="hidden-user" type="text" name="username" autocomplete="username" value="fuma" tabindex="-1" aria-hidden="true">
+    <label class="field">Mot de passe
+      <input id="pw" type="password" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    </label>
+    <label class="remember"><input id="remember" type="checkbox" checked>Se souvenir sur cet appareil</label>
+    <button id="go" type="submit">Jouer</button>
+  </form>
+  <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+  <div id="msg" role="status" aria-live="polite">Téléchargement du jeu…</div>
+</main>
+<script>
+{
+  const KEY_STORE = 'fuma.key', ITER = 600000;
+  const $ = id => document.getElementById(id);
+  const msg = (t, err = false) => { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; };
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  const download = (async () => {
+    const res = await fetch('game.bin', { cache: 'no-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const total = +res.headers.get('Content-Length') || 0;
+    if (!res.body || !total) { $('bar').style.width = '100%'; return new Uint8Array(await res.arrayBuffer()); }
+    const reader = res.body.getReader(), out = new Uint8Array(total);
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      out.set(value, got);
+      got += value.length;
+      $('bar').style.width = (100 * got / total).toFixed(1) + '%';
+      if (!$('go').disabled) msg('Téléchargement du jeu… ' + (got / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' Mo');
+    }
+    return out.subarray(0, got);
+  })();
+  download.then(() => { if (!$('go').disabled) msg('Prêt. Entrez le mot de passe.'); }, () => msg('Impossible de télécharger le jeu. Vérifiez la connexion.', true));
+
+  const parts = data => {
+    if (new TextDecoder().decode(data.subarray(0, 5)) !== 'FUMA1') throw new Error('format');
+    return { salt: data.slice(5, 21), iv: data.slice(21, 33), body: data.subarray(33) };
+  };
+
+  const decrypt = (key, data) => { const { iv, body } = parts(data); return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, body); };
+  async function render(gz) {
+    const html = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    document.open();
+    document.write(html);
+    document.close();
+  }
+
+  async function fromPassword(pw) {
+    const data = await download;
+    const { salt } = parts(data);
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+    return { key, data, salt };
+  }
+
+  async function auto() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY_STORE) || 'null'); } catch {}
+    if (!saved) return;
+    $('go').disabled = true;
+    msg('Ouverture…');
+    try {
+      const data = await download;
+      if (b64(parts(data).salt) !== saved.salt) throw new Error('stale');
+      const key = await crypto.subtle.importKey('raw', unb64(saved.key), 'AES-GCM', false, ['decrypt']);
+      await render(await decrypt(key, data));
+    } catch {
+      try { localStorage.removeItem(KEY_STORE); } catch {}
+      $('go').disabled = false;
+      msg('Entrez le mot de passe.');
+    }
+  }
+
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pw = $('pw').value.trim();
+    if (!pw) return;
+    $('go').disabled = true;
+    msg('Vérification…');
+    try {
+      const { key, data, salt } = await fromPassword(pw);
+      const raw = await crypto.subtle.exportKey('raw', key);
+      const gz = await decrypt(key, data);
+      if ($('remember').checked) { try { localStorage.setItem(KEY_STORE, JSON.stringify({ salt: b64(salt), key: b64(raw) })); } catch {} }
+      msg('Lancement du jeu…');
+      await render(gz);
+    } catch (err) {
+      $('go').disabled = false;
+      msg(err && err.message && /HTTP|fetch|network/i.test(err.message) ? 'Impossible de télécharger le jeu.' : 'Mot de passe incorrect.', true);
+      $('pw').select();
+    }
+  });
+
+  auto();
+}
+</script>
+</body>
+</html>
